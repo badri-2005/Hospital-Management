@@ -1,0 +1,16 @@
+project_id = "ubiyevziqfazlvbrqjeq"
+
+[functions.patient-register]
+verify_jwt = false
+
+[functions.patient-dashboard]
+verify_jwt = true
+
+[functions.doctor-dashboard]
+verify_jwt = true
+
+[functions.admin-dashboard]
+verify_jwt = true
+
+[functions.admin-create-doctor]
+verify_jwt = true
