@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, XCircle, Clock, Stethoscope, Pill, X, FileText, User, ChevronRight } from 'lucide-react';
+import { CheckCircle2, XCircle, Clock, Stethoscope, Pill, X, FileText, User, ChevronRight, Share2, AlertCircle } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, TextArea } from '@/components/ui/Input';
@@ -27,6 +27,13 @@ export function DoctorAppointmentsPage() {
   const [rxSubmitting, setRxSubmitting] = useState(false);
   const [cancelApt, setCancelApt] = useState<Appointment | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+
+  // Refer to doctor state
+  const [referApt, setReferApt] = useState<Appointment | null>(null);
+  const [allDoctors, setAllDoctors] = useState<{ id: string; full_name: string; department: string; specialization: string }[]>([]);
+  const [referForm, setReferForm] = useState({ target_doctor_id: '', appointment_date: '', appointment_time: '', reason: '', notes: '' });
+  const [referErrors, setReferErrors] = useState<Record<string, string>>({});
+  const [referSubmitting, setReferSubmitting] = useState(false);
 
   useEffect(() => {
     fetchAppointments();
@@ -139,6 +146,57 @@ export function DoctorAppointmentsPage() {
     }
   };
 
+  const openReferModal = async (apt: Appointment) => {
+    setReferApt(apt);
+    setReferForm({ target_doctor_id: '', appointment_date: today, appointment_time: '10:00', reason: '', notes: '' });
+    setReferErrors({});
+    try {
+      const docs = await doctorService.getAllDoctors();
+      // Exclude current doctor
+      const { data: { user } } = await supabase.auth.getUser();
+      const filtered = docs.filter((d) => d.id !== user?.id);
+      setAllDoctors(filtered);
+    } catch {
+      addToast('error', 'Unable to load doctor list.');
+    }
+  };
+
+  const handleRefer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!referApt) return;
+    const errs: Record<string, string> = {};
+    if (!referForm.target_doctor_id) errs.target_doctor_id = 'Please select a doctor.';
+    if (!referForm.appointment_date) errs.appointment_date = 'Date is required.';
+    if (!referForm.appointment_time) errs.appointment_time = 'Time is required.';
+    if (!referForm.reason.trim()) errs.reason = 'Reason is required.';
+    if (Object.keys(errs).length > 0) { setReferErrors(errs); return; }
+
+    const targetDoc = allDoctors.find((d) => d.id === referForm.target_doctor_id);
+    if (!targetDoc) { setReferErrors({ target_doctor_id: 'Invalid doctor selected.' }); return; }
+
+    setReferSubmitting(true);
+    try {
+      await doctorService.referToDoctor({
+        patient_id: referApt.patient_id,
+        from_appointment_id: referApt.id,
+        target_doctor_id: targetDoc.id,
+        target_doctor_name: targetDoc.full_name,
+        target_department: targetDoc.department,
+        appointment_date: referForm.appointment_date,
+        appointment_time: referForm.appointment_time,
+        reason: referForm.reason,
+        notes: referForm.notes,
+      });
+      addToast('success', `Patient referred to ${targetDoc.full_name}. Priority queue position assigned. Patient notified.`);
+      setReferApt(null);
+      setViewPatient(null);
+    } catch (err) {
+      addToast('error', (err as ApiError).error || 'Unable to refer patient.');
+    } finally {
+      setReferSubmitting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-4 animate-pulse">
@@ -234,6 +292,10 @@ export function DoctorAppointmentsPage() {
                         <Pill className="w-3.5 h-3.5 mr-1" />
                         Prescribe
                       </Button>
+                      <Button variant="outline" size="sm" onClick={() => openReferModal(apt)}>
+                        <Share2 className="w-3.5 h-3.5 mr-1" />
+                        Refer
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => handleComplete(apt)}>
                         <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
                         Complete
@@ -241,10 +303,16 @@ export function DoctorAppointmentsPage() {
                     </>
                   )}
                   {apt.status === 'confirmed' && apt.appointment_date !== today && (
-                    <Button size="sm" onClick={() => openPrescribe(apt)}>
-                      <Pill className="w-3.5 h-3.5 mr-1" />
-                      Prescribe
-                    </Button>
+                    <>
+                      <Button size="sm" onClick={() => openPrescribe(apt)}>
+                        <Pill className="w-3.5 h-3.5 mr-1" />
+                        Prescribe
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => openReferModal(apt)}>
+                        <Share2 className="w-3.5 h-3.5 mr-1" />
+                        Refer
+                      </Button>
+                    </>
                   )}
                 </div>
               </div>
@@ -415,13 +483,125 @@ export function DoctorAppointmentsPage() {
                 )}
               </div>
 
-              <div className="flex gap-3 pt-4 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-slate-100">
                 <Button fullWidth onClick={() => { openPrescribe(viewPatient); setViewPatient(null); }}>
                   <Pill className="w-4 h-4 mr-2" />
                   Prescribe
                 </Button>
-                <Button variant="outline" fullWidth onClick={() => setViewPatient(null)}>Close</Button>
+                <Button variant="outline" fullWidth onClick={() => { openReferModal(viewPatient); setViewPatient(null); }}>
+                  <Share2 className="w-4 h-4 mr-2" />
+                  Refer to Doctor
+                </Button>
+                <Button variant="ghost" fullWidth onClick={() => setViewPatient(null)}>Close</Button>
               </div>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Refer to doctor modal */}
+      {referApt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40" onClick={() => setReferApt(null)}>
+          <Card padding="lg" className="w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between mb-5">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-amber-50 text-amber-600">
+                    <Share2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">Refer to Another Doctor</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">Patient: {referApt.patients?.full_name}</p>
+                  </div>
+                </div>
+                <button onClick={() => setReferApt(null)} className="text-slate-400 hover:text-slate-600">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Priority notice */}
+              <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-amber-50 border border-amber-200 px-4 py-3">
+                <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-800">
+                  The patient will be given a <strong>priority queue position</strong> with the target doctor. They will not have to wait from the back of the queue.
+                </p>
+              </div>
+
+              <form onSubmit={handleRefer} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                    Select Doctor <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={referForm.target_doctor_id}
+                    onChange={(e) => setReferForm({ ...referForm, target_doctor_id: e.target.value })}
+                    className={classNames(
+                      'w-full px-3.5 py-2.5 text-sm rounded-lg border bg-white transition-all duration-200',
+                      'focus:outline-none focus:ring-2 focus:ring-offset-0',
+                      referErrors.target_doctor_id
+                        ? 'border-red-300 focus:ring-red-400 focus:border-red-400'
+                        : 'border-slate-300 focus:ring-blue-400 focus:border-blue-400',
+                    )}
+                  >
+                    <option value="">Choose a doctor...</option>
+                    {allDoctors.map((doc) => (
+                      <option key={doc.id} value={doc.id}>
+                        {doc.full_name} — {doc.specialization} ({doc.department})
+                      </option>
+                    ))}
+                  </select>
+                  {referErrors.target_doctor_id && <p className="mt-1 text-xs text-red-600">{referErrors.target_doctor_id}</p>}
+                  {allDoctors.length === 0 && (
+                    <p className="mt-1 text-xs text-slate-500">No other available doctors found.</p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <Input
+                    type="date"
+                    label="Appointment Date"
+                    value={referForm.appointment_date}
+                    onChange={(e) => setReferForm({ ...referForm, appointment_date: e.target.value })}
+                    error={referErrors.appointment_date}
+                    min={today}
+                    required
+                  />
+                  <Input
+                    type="time"
+                    label="Appointment Time"
+                    value={referForm.appointment_time}
+                    onChange={(e) => setReferForm({ ...referForm, appointment_time: e.target.value })}
+                    error={referErrors.appointment_time}
+                    required
+                  />
+                </div>
+
+                <TextArea
+                  label="Reason for Referral"
+                  value={referForm.reason}
+                  onChange={(e) => setReferForm({ ...referForm, reason: e.target.value })}
+                  error={referErrors.reason}
+                  rows={2}
+                  placeholder="e.g., Patient needs specialized eye surgery consultation"
+                  required
+                />
+
+                <TextArea
+                  label="Notes (optional)"
+                  value={referForm.notes}
+                  onChange={(e) => setReferForm({ ...referForm, notes: e.target.value })}
+                  rows={2}
+                  placeholder="Additional clinical notes for the receiving doctor"
+                />
+
+                <div className="flex gap-3 pt-2">
+                  <Button type="submit" disabled={referSubmitting || allDoctors.length === 0} fullWidth>
+                    {referSubmitting ? 'Referring...' : 'Refer Patient'}
+                    {!referSubmitting && <Share2 className="w-4 h-4 ml-2" />}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setReferApt(null)}>Cancel</Button>
+                </div>
+              </form>
             </div>
           </Card>
         </div>

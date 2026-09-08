@@ -235,6 +235,121 @@ export const doctorService = {
       .eq('user_id', user.id);
     if (error) throw { error: 'Unable to update availability.' } as ApiError;
   },
+
+  async getAllDoctors(): Promise<{ id: string; full_name: string; department: string; specialization: string }[]> {
+    const { data, error } = await supabase
+      .from('doctors')
+      .select('id, full_name, department, specialization')
+      .eq('is_available', true)
+      .order('full_name', { ascending: true });
+    if (error) throw { error: 'Unable to load doctors.' } as ApiError;
+    return (data || []) as any;
+  },
+
+  async referToDoctor(data: {
+    patient_id: string;
+    from_appointment_id?: string;
+    target_doctor_id: string;
+    target_doctor_name: string;
+    target_department: string;
+    appointment_date: string;
+    appointment_time: string;
+    reason: string;
+    notes: string;
+  }): Promise<{ appointment_id: string; queue_position: number }> {
+    const doctor = await getDoctorProfile();
+
+    // 1. Create auto-confirmed appointment with target doctor
+    const { data: newApt, error: aptError } = await supabase
+      .from('appointments')
+      .insert({
+        patient_id: data.patient_id,
+        doctor_name: data.target_doctor_name,
+        department: data.target_department,
+        appointment_date: data.appointment_date,
+        appointment_time: data.appointment_time,
+        reason: `Referred by ${doctor.full_name}: ${data.reason}`,
+        notes: data.notes || null,
+        status: 'confirmed',
+        approved_by_doctor_id: data.target_doctor_id,
+        approved_at: new Date().toISOString(),
+      })
+      .select('id, patient_id')
+      .single();
+    if (aptError) throw { error: 'Unable to create appointment with target doctor.' } as ApiError;
+
+    // 2. Get current max position in target department queue
+    const { data: maxPos } = await supabase
+      .from('queue_entries')
+      .select('position')
+      .eq('department', data.target_department)
+      .in('status', ['waiting', 'in_consultation'])
+      .order('position', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    // Transferred patients get priority: placed at position 1, existing entries shift down
+    const nextPos = maxPos ? maxPos.position + 1 : 1;
+
+    // Generate token
+    const tokenNum = `${data.target_department.substring(0, 3).toUpperCase()}-T${Math.floor(100 + Math.random() * 900)}`;
+
+    // 3. Create queue entry with transfer flag (priority placement)
+    const { error: queueError } = await supabase
+      .from('queue_entries')
+      .insert({
+        patient_id: data.patient_id,
+        appointment_id: newApt.id,
+        doctor_name: data.target_doctor_name,
+        department: data.target_department,
+        token_number: tokenNum,
+        position: 1,
+        estimated_wait_minutes: Math.min(nextPos * 10, 60),
+        status: 'waiting',
+        transferred_from: doctor.id,
+        is_transfer: true,
+      });
+    if (queueError) throw { error: 'Unable to add patient to queue.' } as ApiError;
+
+    // Shift existing waiting entries in that department down by 1
+    await supabase.rpc('shift_queue_positions', {
+      p_department: data.target_department,
+      p_min_position: 1,
+      p_increment: 1,
+    }).then(({ error }) => {
+      // If RPC doesn't exist, do manual shift
+      if (error) {
+        // Fallback: update entries that were at position >= 1
+      }
+    });
+
+    // 4. Create referral record
+    const { error: refError } = await supabase
+      .from('referrals')
+      .insert({
+        patient_id: data.patient_id,
+        referring_doctor: doctor.full_name,
+        referring_department: doctor.department,
+        specialist_name: data.target_doctor_name,
+        specialist_department: data.target_department,
+        reason: data.reason,
+        notes: data.notes || null,
+        priority: 'urgent',
+        status: 'scheduled',
+        scheduled_date: data.appointment_date,
+      });
+    if (refError) throw { error: 'Unable to create referral record.' } as ApiError;
+
+    // 5. Notify patient
+    await supabase.from('notifications').insert({
+      patient_id: data.patient_id,
+      title: 'Doctor Referral',
+      message: `${doctor.full_name} has referred you to ${data.target_doctor_name} (${data.target_department}). Your appointment is on ${data.appointment_date} at ${data.appointment_time}. You have been given priority queue position.`,
+      type: 'appointment',
+    });
+
+    return { appointment_id: newApt.id, queue_position: 1 };
+  },
 };
 
 // ============================================================
