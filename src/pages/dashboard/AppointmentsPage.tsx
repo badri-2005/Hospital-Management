@@ -1,19 +1,25 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Plus, CalendarDays, Clock, Stethoscope, X, CalendarX, RotateCw, Filter } from 'lucide-react';
-import { Card, CardHeader } from '@/components/ui/Card';
+import {
+  Plus, CalendarDays, Clock, Stethoscope, X, CalendarX, RotateCw, Filter,
+  Search, Building2, CheckCircle2, ArrowLeft, User,
+} from 'lucide-react';
+import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, TextArea } from '@/components/ui/Input';
-import { Badge, StatusBadge } from '@/components/ui/Badge';
+import { StatusBadge } from '@/components/ui/Badge';
 import { ToastContainer, useToasts } from '@/components/ui/Toast';
 import { appointmentService, type ApiError } from '@/services/api';
 import { formatDate, relativeDate, classNames } from '@/lib/utils';
-import type { Appointment, AppointmentFormData, AppointmentStatus } from '@/types';
+import type { Appointment, AppointmentFormData } from '@/types';
 
-const DEPARTMENTS = [
-  'General Medicine', 'Cardiology', 'Dermatology', 'Neurology',
-  'Orthopedics', 'Pediatrics', 'Gynecology', 'ENT', 'Ophthalmology',
-  'Psychiatry', 'Dental', 'Emergency',
-];
+interface DoctorCardData {
+  id: string;
+  full_name: string;
+  specialization: string;
+  department: string;
+  is_available: boolean;
+  doctor_code: string;
+}
 
 const TIME_SLOTS = [
   '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
@@ -21,14 +27,19 @@ const TIME_SLOTS = [
 ];
 
 const emptyForm: AppointmentFormData = {
-  doctor_name: '', department: '', appointment_date: '', appointment_time: '', reason: '', notes: '',
+  doctor_id: '', doctor_name: '', department: '', appointment_date: '', appointment_time: '', reason: '', notes: '',
 };
 
 export function AppointmentsPage() {
   const { toasts, addToast, dismissToast } = useToasts();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showBook, setShowBook] = useState(false);
+  const [showDoctors, setShowDoctors] = useState(false);
+  const [doctors, setDoctors] = useState<DoctorCardData[]>([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(false);
+  const [search, setSearch] = useState('');
+  const [deptFilter, setDeptFilter] = useState('all');
+  const [selectedDoctor, setSelectedDoctor] = useState<DoctorCardData | null>(null);
   const [formData, setFormData] = useState<AppointmentFormData>(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -54,11 +65,39 @@ export function AppointmentsPage() {
     }
   };
 
+  const fetchDoctors = async () => {
+    setLoadingDoctors(true);
+    try {
+      const data = await appointmentService.getDoctors();
+      setDoctors(data);
+    } catch (err) {
+      addToast('error', (err as ApiError).error || 'Unable to load doctors.');
+    } finally {
+      setLoadingDoctors(false);
+    }
+  };
+
+  const openDoctorSelection = () => {
+    setShowDoctors(true);
+    fetchDoctors();
+  };
+
+  const selectDoctor = (doc: DoctorCardData) => {
+    setSelectedDoctor(doc);
+    const today = new Date().toISOString().split('T')[0];
+    setFormData({
+      ...emptyForm,
+      doctor_id: doc.id,
+      doctor_name: doc.full_name,
+      department: doc.department,
+      appointment_date: today,
+    });
+    setErrors({});
+  };
+
   const handleBook = async (e: FormEvent) => {
     e.preventDefault();
     const validationErrors: Record<string, string> = {};
-    if (!formData.doctor_name.trim()) validationErrors.doctor_name = 'Doctor name is required.';
-    if (!formData.department) validationErrors.department = 'Please select a department.';
     if (!formData.appointment_date) validationErrors.appointment_date = 'Please select a date.';
     if (!formData.appointment_time) validationErrors.appointment_time = 'Please select a time.';
     if (Object.keys(validationErrors).length > 0) {
@@ -69,8 +108,9 @@ export function AppointmentsPage() {
     setSubmitting(true);
     try {
       await appointmentService.create(formData);
-      addToast('success', 'Appointment booked successfully. It is pending confirmation.');
-      setShowBook(false);
+      addToast('success', `Appointment booked with ${selectedDoctor?.full_name}. Pending confirmation.`);
+      setSelectedDoctor(null);
+      setShowDoctors(false);
       setFormData(emptyForm);
       setErrors({});
       fetchAppointments();
@@ -118,6 +158,204 @@ export function AppointmentsPage() {
     return true;
   });
 
+  const departments = ['all', ...Array.from(new Set(doctors.map((d) => d.department))).sort()];
+  const filteredDoctors = doctors.filter((d) => {
+    if (deptFilter !== 'all' && d.department !== deptFilter) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      return d.full_name.toLowerCase().includes(q) || d.specialization.toLowerCase().includes(q) || d.department.toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  // Group doctors by department for display
+  const grouped = filteredDoctors.reduce<Record<string, DoctorCardData[]>>((acc, doc) => {
+    if (!acc[doc.department]) acc[doc.department] = [];
+    acc[doc.department].push(doc);
+    return acc;
+  }, {});
+
+  // ========== DOCTOR SELECTION VIEW ==========
+  if (showDoctors) {
+    return (
+      <div className="space-y-6">
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => { setShowDoctors(false); setSelectedDoctor(null); }}
+            className="flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Choose a Doctor</h1>
+            <p className="text-sm text-slate-500 mt-0.5">Select from our available specialists to book your appointment.</p>
+          </div>
+        </div>
+
+        {/* Search bar */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input
+            type="text"
+            placeholder="Search by doctor name, specialization, or department..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-teal-400"
+          />
+        </div>
+
+        {/* Department filter chips */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <Filter className="w-4 h-4 text-slate-400 flex-shrink-0" />
+          {departments.map((dept) => (
+            <button
+              key={dept}
+              onClick={() => setDeptFilter(dept)}
+              className={classNames(
+                'px-3 py-1.5 text-sm font-medium rounded-lg transition-colors',
+                deptFilter === dept ? 'bg-teal-50 text-teal-700' : 'text-slate-500 hover:bg-slate-100',
+              )}
+            >
+              {dept === 'all' ? 'All Departments' : dept}
+            </button>
+          ))}
+        </div>
+
+        {/* Doctor cards grouped by department */}
+        {loadingDoctors ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="h-44 bg-white rounded-xl border border-slate-200 animate-pulse" />
+            ))}
+          </div>
+        ) : filteredDoctors.length === 0 ? (
+          <Card padding="lg" className="text-center py-12">
+            <Stethoscope className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+            <p className="text-sm text-slate-500">No doctors match your search.</p>
+          </Card>
+        ) : (
+          <div className="space-y-6">
+            {Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b)).map(([dept, docs]) => (
+              <div key={dept}>
+                <div className="flex items-center gap-2 mb-3">
+                  <Building2 className="w-4 h-4 text-teal-600" />
+                  <h2 className="text-sm font-semibold text-slate-900">{dept}</h2>
+                  <span className="text-xs text-slate-400">({docs.length})</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {docs.map((doc) => (
+                    <div key={doc.id} onClick={() => selectDoctor(doc)} className="cursor-pointer">
+                      <Card
+                        padding="lg"
+                        className="hover:shadow-lg transition-all duration-200 hover:border-teal-300 group"
+                      >
+                      <div className="flex items-start gap-3 mb-3">
+                        <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-teal-50 text-teal-600 flex-shrink-0 group-hover:bg-teal-100 transition-colors">
+                          <Stethoscope className="w-6 h-6" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="text-sm font-semibold text-slate-900 truncate">{doc.full_name}</h3>
+                          <p className="text-xs text-slate-600 mt-0.5">{doc.specialization}</p>
+                          <p className="text-xs text-slate-400 mt-0.5 font-mono">{doc.doctor_code}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                        <span className="text-xs text-slate-500 flex items-center gap-1">
+                          <Building2 className="w-3.5 h-3.5" />
+                          {doc.department}
+                        </span>
+                        <span className="flex items-center gap-1 text-xs font-medium text-teal-600">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Available
+                        </span>
+                      </div>
+                      <div className="mt-3">
+                        <Button size="sm" fullWidth onClick={(e) => { e.stopPropagation(); selectDoctor(doc); }}>
+                          <CalendarDays className="w-3.5 h-3.5 mr-1.5" />
+                          Book Appointment
+                        </Button>
+                      </div>
+                      </Card>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Booking modal */}
+        {selectedDoctor && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40" onClick={() => setSelectedDoctor(null)}>
+            <Card padding="lg" className="w-full max-w-lg max-h-[90vh] overflow-y-auto">
+              <div onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between mb-5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-teal-50 text-teal-600">
+                      <Stethoscope className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-900">Book with {selectedDoctor.full_name}</h2>
+                      <p className="text-xs text-slate-500">{selectedDoctor.specialization} • {selectedDoctor.department}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => setSelectedDoctor(null)} className="text-slate-400 hover:text-slate-600">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <form onSubmit={handleBook} className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <Input
+                      type="date"
+                      label="Date"
+                      value={formData.appointment_date}
+                      onChange={(e) => setFormData({ ...formData, appointment_date: e.target.value })}
+                      error={errors.appointment_date}
+                      min={today}
+                      required
+                    />
+                    <Select
+                      label="Time"
+                      value={formData.appointment_time}
+                      onChange={(e) => setFormData({ ...formData, appointment_time: e.target.value })}
+                      error={errors.appointment_time}
+                      required
+                    >
+                      <option value="">Select time</option>
+                      {TIME_SLOTS.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </Select>
+                  </div>
+                  <Input
+                    label="Reason for Visit"
+                    value={formData.reason}
+                    onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
+                    placeholder="e.g., Regular checkup"
+                  />
+                  <TextArea
+                    label="Additional Notes"
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                    rows={2}
+                    placeholder="Any symptoms or information for the doctor"
+                  />
+                  <div className="flex gap-3 pt-2">
+                    <Button type="submit" disabled={submitting} fullWidth>
+                      {submitting ? 'Booking...' : 'Book Appointment'}
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setSelectedDoctor(null)}>Cancel</Button>
+                  </div>
+                </form>
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ========== APPOINTMENT LIST VIEW ==========
   if (loading) {
     return (
       <div className="space-y-4 animate-pulse">
@@ -138,7 +376,7 @@ export function AppointmentsPage() {
           <h1 className="text-xl font-bold text-slate-900">Appointments</h1>
           <p className="text-sm text-slate-500 mt-0.5">Book, reschedule, and manage your hospital visits.</p>
         </div>
-        <Button onClick={() => setShowBook(true)}>
+        <Button onClick={openDoctorSelection}>
           <Plus className="w-4 h-4 mr-2" />
           Book Appointment
         </Button>
@@ -168,7 +406,7 @@ export function AppointmentsPage() {
           <p className="text-sm text-slate-500">
             {filter === 'upcoming' ? 'No upcoming appointments.' : filter === 'past' ? 'No past appointments.' : 'No appointments yet.'}
           </p>
-          <Button variant="outline" size="sm" className="mt-4" onClick={() => setShowBook(true)}>
+          <Button variant="outline" size="sm" className="mt-4" onClick={openDoctorSelection}>
             <Plus className="w-4 h-4 mr-2" />
             Book your first appointment
           </Button>
@@ -286,82 +524,6 @@ export function AppointmentsPage() {
               )}
             </Card>
           ))}
-        </div>
-      )}
-
-      {/* Book modal */}
-      {showBook && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40" onClick={() => setShowBook(false)}>
-          <Card padding="lg" className="w-full max-w-lg max-h-[90vh] overflow-y-auto" >
-            <div onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between mb-5">
-                <h2 className="text-base font-semibold text-slate-900">Book Appointment</h2>
-                <button onClick={() => setShowBook(false)} className="text-slate-400 hover:text-slate-600">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <form onSubmit={handleBook} className="space-y-4">
-                <Input
-                  label="Doctor Name"
-                  value={formData.doctor_name}
-                  onChange={(e) => setFormData({ ...formData, doctor_name: e.target.value })}
-                  error={errors.doctor_name}
-                  placeholder="e.g., Dr. Sarah Smith"
-                  required
-                />
-                <Select
-                  label="Department"
-                  value={formData.department}
-                  onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                  error={errors.department}
-                  required
-                >
-                  <option value="">Select department</option>
-                  {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
-                </Select>
-                <div className="grid grid-cols-2 gap-4">
-                  <Input
-                    type="date"
-                    label="Date"
-                    value={formData.appointment_date}
-                    onChange={(e) => setFormData({ ...formData, appointment_date: e.target.value })}
-                    error={errors.appointment_date}
-                    min={today}
-                    required
-                  />
-                  <Select
-                    label="Time"
-                    value={formData.appointment_time}
-                    onChange={(e) => setFormData({ ...formData, appointment_time: e.target.value })}
-                    error={errors.appointment_time}
-                    required
-                  >
-                    <option value="">Select time</option>
-                    {TIME_SLOTS.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </Select>
-                </div>
-                <Input
-                  label="Reason for Visit"
-                  value={formData.reason}
-                  onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
-                  placeholder="e.g., Regular checkup"
-                />
-                <TextArea
-                  label="Additional Notes"
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  rows={2}
-                  placeholder="Any symptoms or information for the doctor"
-                />
-                <div className="flex gap-3 pt-2">
-                  <Button type="submit" disabled={submitting} fullWidth>
-                    {submitting ? 'Booking...' : 'Book Appointment'}
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => setShowBook(false)}>Cancel</Button>
-                </div>
-              </form>
-            </div>
-          </Card>
         </div>
       )}
     </div>

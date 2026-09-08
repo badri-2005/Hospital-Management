@@ -210,6 +210,17 @@ export const dashboardService = {
 // ============================================================
 
 export const appointmentService = {
+  async getDoctors(): Promise<{ id: string; full_name: string; specialization: string; department: string; is_available: boolean; doctor_code: string }[]> {
+    const { data, error } = await supabase
+      .from('doctors')
+      .select('id, full_name, specialization, department, is_available, doctor_code')
+      .eq('is_available', true)
+      .order('department', { ascending: true })
+      .order('full_name', { ascending: true });
+    if (error) throw { error: 'Unable to load doctors.' } as ApiError;
+    return (data || []) as any;
+  },
+
   async getAll(): Promise<Appointment[]> {
     const patientId = await getPatientId();
     const { data, error } = await supabase
@@ -227,6 +238,7 @@ export const appointmentService = {
       .from('appointments')
       .insert({
         patient_id: patientId,
+        doctor_id: formData.doctor_id || null,
         doctor_name: formData.doctor_name,
         department: formData.department,
         appointment_date: formData.appointment_date,

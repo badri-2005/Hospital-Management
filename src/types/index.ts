@@ -257,6 +257,7 @@ export interface ProfileUpdateData {
 }
 
 export interface AppointmentFormData {
+  doctor_id: string;
   doctor_name: string;
   department: string;
   appointment_date: string;
