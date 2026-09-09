@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, CalendarDays, Pill, ClipboardList,
+  LayoutDashboard, CalendarDays, Pill, ClipboardList, Users,
   LogOut, Menu, Stethoscope, ChevronRight, UserCircle,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -16,6 +16,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Dashboard', path: '/doctor/dashboard', icon: LayoutDashboard },
   { label: 'Appointments', path: '/doctor/appointments', icon: CalendarDays },
+  { label: 'Queue', path: '/doctor/queue', icon: Users },
   { label: 'Prescriptions', path: '/doctor/prescriptions', icon: Pill },
   { label: 'Patient History', path: '/doctor/history', icon: ClipboardList },
 ];

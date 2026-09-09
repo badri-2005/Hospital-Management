@@ -19,6 +19,7 @@ import { ReferralsPage } from '@/pages/dashboard/ReferralsPage';
 import { NotificationsPage } from '@/pages/dashboard/NotificationsPage';
 import { DoctorDashboardPage } from '@/pages/doctor/DoctorDashboardPage';
 import { DoctorAppointmentsPage } from '@/pages/doctor/DoctorAppointmentsPage';
+import { DoctorQueuePage } from '@/pages/doctor/DoctorQueuePage';
 import { DoctorPrescriptionsPage } from '@/pages/doctor/DoctorPrescriptionsPage';
 import { DoctorHistoryPage } from '@/pages/doctor/DoctorHistoryPage';
 import { AdminDashboardPage } from '@/pages/admin/AdminDashboardPage';
@@ -66,6 +67,7 @@ function App() {
           >
             <Route path="dashboard" element={<DoctorDashboardPage />} />
             <Route path="appointments" element={<DoctorAppointmentsPage />} />
+            <Route path="queue" element={<DoctorQueuePage />} />
             <Route path="prescriptions" element={<DoctorPrescriptionsPage />} />
             <Route path="history" element={<DoctorHistoryPage />} />
           </Route>

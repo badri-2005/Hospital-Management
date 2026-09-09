@@ -7,6 +7,8 @@ import type {
   MedicalHistory,
   Notification,
   DoctorFormData,
+  QueueEntry,
+  Patient,
 } from '@/types';
 
 export interface ApiError {
@@ -82,7 +84,7 @@ export const doctorService = {
         *,
         patients:patient_id ( id, patient_code, full_name, email, mobile_number, gender, date_of_birth, blood_group, allergies, medical_conditions )
       `)
-      .eq('department', doctor.department)
+      .or(`department.eq.${doctor.department},doctor_id.eq.${doctor.id}`)
       .order('appointment_date', { ascending: false });
     if (error) throw { error: 'Unable to load appointments.' } as ApiError;
     return (data || []) as Appointment[];
@@ -264,6 +266,7 @@ export const doctorService = {
       .from('appointments')
       .insert({
         patient_id: data.patient_id,
+        doctor_id: data.target_doctor_id,
         doctor_name: data.target_doctor_name,
         department: data.target_department,
         appointment_date: data.appointment_date,
@@ -349,6 +352,108 @@ export const doctorService = {
     });
 
     return { appointment_id: newApt.id, queue_position: 1 };
+  },
+
+  // ============================================================
+  // Queue Management APIs
+  // ============================================================
+
+  async getQueue(): Promise<(QueueEntry & { patients?: Patient })[]> {
+    const doctor = await getDoctorProfile();
+    const { data, error } = await supabase
+      .from('queue_entries')
+      .select(`
+        *,
+        patients:patient_id ( id, patient_code, full_name, gender, blood_group )
+      `)
+      .eq('department', doctor.department)
+      .in('status', ['waiting', 'in_consultation'])
+      .order('position', { ascending: true });
+    if (error) throw { error: 'Unable to load queue.' } as ApiError;
+    return (data || []) as any;
+  },
+
+  async callNext(): Promise<QueueEntry | null> {
+    const doctor = await getDoctorProfile();
+    const { data: nextEntry, error: fetchError } = await supabase
+      .from('queue_entries')
+      .select('*')
+      .eq('department', doctor.department)
+      .eq('status', 'waiting')
+      .order('position', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (fetchError) throw { error: 'Unable to fetch next patient.' } as ApiError;
+    if (!nextEntry) return null;
+
+    const { error: updateError } = await supabase
+      .from('queue_entries')
+      .update({ status: 'in_consultation', called_at: new Date().toISOString() })
+      .eq('id', nextEntry.id);
+    if (updateError) throw { error: 'Unable to call next patient.' } as ApiError;
+
+    await supabase.from('notifications').insert({
+      patient_id: nextEntry.patient_id,
+      title: 'Queue Called',
+      message: `Your token ${nextEntry.token_number} has been called. Please proceed to ${doctor.department}.`,
+      type: 'queue',
+    });
+
+    return nextEntry as QueueEntry;
+  },
+
+  async callSpecific(queueId: string): Promise<void> {
+    const { error } = await supabase
+      .from('queue_entries')
+      .update({ status: 'in_consultation', called_at: new Date().toISOString() })
+      .eq('id', queueId);
+    if (error) throw { error: 'Unable to call patient.' } as ApiError;
+
+    const { data: entry } = await supabase
+      .from('queue_entries')
+      .select('patient_id, token_number')
+      .eq('id', queueId)
+      .single();
+    if (entry) {
+      await supabase.from('notifications').insert({
+        patient_id: entry.patient_id,
+        title: 'Queue Called',
+        message: `Your token ${entry.token_number} has been called. Please proceed to the doctor.`,
+        type: 'queue',
+      });
+    }
+  },
+
+  async completeConsultation(queueId: string): Promise<void> {
+    const { error } = await supabase
+      .from('queue_entries')
+      .update({ status: 'completed', completed_at: new Date().toISOString() })
+      .eq('id', queueId);
+    if (error) throw { error: 'Unable to complete consultation.' } as ApiError;
+  },
+
+  async skipPatient(queueId: string): Promise<void> {
+    const doctor = await getDoctorProfile();
+    const { data: entry } = await supabase
+      .from('queue_entries')
+      .select('position')
+      .eq('id', queueId)
+      .single();
+
+    const { error } = await supabase
+      .from('queue_entries')
+      .update({ status: 'skipped' })
+      .eq('id', queueId);
+    if (error) throw { error: 'Unable to skip patient.' } as ApiError;
+
+    // Shift remaining waiting entries up by 1
+    if (entry) {
+      await supabase.rpc('shift_queue_positions', {
+        p_department: doctor.department,
+        p_min_position: entry.position + 1,
+        p_increment: -1,
+      });
+    }
   },
 };
 

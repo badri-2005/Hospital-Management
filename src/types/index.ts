@@ -72,6 +72,7 @@ export interface Appointment {
   cancellation_reason: string | null;
   approved_by_doctor_id: string | null;
   approved_at: string | null;
+  doctor_id: string | null;
   created_at: string;
   updated_at: string;
   patients?: Patient;
@@ -156,8 +157,11 @@ export interface QueueEntry {
   checked_in_at: string;
   called_at: string | null;
   completed_at: string | null;
+  is_transfer: boolean;
+  transferred_from: string | null;
   created_at: string;
   updated_at: string;
+  patients?: Patient;
 }
 
 export interface Notification {
