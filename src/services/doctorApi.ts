@@ -67,6 +67,17 @@ async function getDoctorProfile() {
 // ============================================================
 
 export const doctorService = {
+  async getMyProfile(): Promise<{ id: string; full_name: string; department: string; doctor_code: string; specialization: string }> {
+    const doctor = await getDoctorProfile();
+    return {
+      id: doctor.id,
+      full_name: doctor.full_name,
+      department: doctor.department,
+      doctor_code: doctor.doctor_code,
+      specialization: doctor.specialization,
+    };
+  },
+
   async getDashboard(): Promise<DoctorDashboardData> {
     const headers = await getAuthenticatedHeaders();
     const response = await fetch(`${FUNCTION_BASE}/doctor-dashboard`, {

@@ -59,8 +59,8 @@ Deno.serve(async (req: Request) => {
 
     const today = new Date().toISOString().split("T")[0];
 
-    // Fetch appointments for this doctor's department
-    const { data: appointments } = await supabase
+    // Fetch appointments for this doctor's department OR directly assigned to this doctor
+    const { data: deptAppointments } = await supabase
       .from("appointments")
       .select(`
         *,
@@ -68,6 +68,23 @@ Deno.serve(async (req: Request) => {
       `)
       .eq("department", doctor.department)
       .order("appointment_date", { ascending: false });
+
+    const { data: doctorAppointments } = await supabase
+      .from("appointments")
+      .select(`
+        *,
+        patients:patient_id (id, patient_code, full_name, email, mobile_number, gender, date_of_birth, blood_group, allergies, medical_conditions )
+      `)
+      .eq("doctor_id", doctor.id)
+      .order("appointment_date", { ascending: false });
+
+    // Merge and dedupe by id
+    const seenIds = new Set<string>();
+    const appointments = [...(doctorAppointments || []), ...(deptAppointments || [])].filter((a: any) => {
+      if (seenIds.has(a.id)) return false;
+      seenIds.add(a.id);
+      return true;
+    });
 
     const todaysAppointments = (appointments || []).filter(
       (a: any) => a.appointment_date === today && a.status !== "cancelled"
@@ -79,10 +96,13 @@ Deno.serve(async (req: Request) => {
       (a: any) => a.appointment_date >= today && a.status === "confirmed"
     );
 
-    // Fetch queue entries for this department
+    // Fetch queue entries for this department (includes referred patients)
     const { data: queueEntries } = await supabase
       .from("queue_entries")
-      .select("*")
+      .select(`
+        *,
+        patients:patient_id ( id, patient_code, full_name, gender, blood_group )
+      `)
       .eq("department", doctor.department)
       .in("status", ["waiting", "in_consultation"])
       .order("position", { ascending: true });

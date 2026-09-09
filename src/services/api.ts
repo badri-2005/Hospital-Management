@@ -282,17 +282,16 @@ export const appointmentService = {
 // ============================================================
 
 export const queueService = {
-  async getActive(): Promise<QueueEntry | null> {
+  async getActive(): Promise<QueueEntry[]> {
     const patientId = await getPatientId();
     const { data, error } = await supabase
       .from('queue_entries')
       .select('*')
       .eq('patient_id', patientId)
       .in('status', ['waiting', 'in_consultation'])
-      .order('created_at', { ascending: false })
-      .maybeSingle();
+      .order('created_at', { ascending: false });
     if (error) throw { error: 'Unable to load queue information.' } as ApiError;
-    return data as QueueEntry | null;
+    return (data || []) as QueueEntry[];
   },
 
   async getHistory(): Promise<QueueEntry[]> {

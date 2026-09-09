@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Users, Clock, Ticket, CheckCircle2, Activity, RefreshCw } from 'lucide-react';
+import { Users, Clock, Ticket, CheckCircle2, Activity, RefreshCw, AlertCircle } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -10,7 +10,7 @@ import type { QueueEntry, Appointment } from '@/types';
 
 export function QueuePage() {
   const { toasts, addToast, dismissToast } = useToasts();
-  const [activeQueue, setActiveQueue] = useState<QueueEntry | null>(null);
+  const [activeQueue, setActiveQueue] = useState<QueueEntry[]>([]);
   const [history, setHistory] = useState<QueueEntry[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,55 +98,81 @@ export function QueuePage() {
         </Button>
       </div>
 
-      {/* Active Queue */}
-      {activeQueue ? (
-        <Card padding="lg" className="bg-gradient-to-br from-teal-50 to-white border-teal-100">
-          <div className="flex items-center gap-2 mb-4">
-            <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-teal-600 text-white">
-              <Ticket className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Active Queue</h2>
-              <p className="text-xs text-slate-500">{activeQueue.department}</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="text-center">
-              <p className="text-xs text-slate-500 mb-1">Token Number</p>
-              <p className="text-2xl font-bold text-teal-700 font-mono">{activeQueue.token_number}</p>
-            </div>
-            <div className="text-center">
-              <p className="text-xs text-slate-500 mb-1">Position</p>
-              <p className="text-2xl font-bold text-slate-900">
-                {activeQueue.position === 0 ? 'Now' : `#${activeQueue.position}`}
-              </p>
-            </div>
-            <div className="text-center">
-              <p className="text-xs text-slate-500 mb-1">Est. Wait</p>
-              <p className="text-2xl font-bold text-slate-900">{activeQueue.estimated_wait_minutes}</p>
-              <p className="text-[10px] text-slate-400">minutes</p>
-            </div>
-            <div className="text-center">
-              <p className="text-xs text-slate-500 mb-1">Status</p>
-              <div className="flex justify-center mt-1">
-                <Badge variant={queueStatusStyles[activeQueue.status]?.variant || 'neutral'}>
-                  {queueStatusStyles[activeQueue.status]?.label || activeQueue.status}
-                </Badge>
+      {/* Active Queue Entries */}
+      {activeQueue.length > 0 ? (
+        <div className="space-y-3">
+          {activeQueue.map((entry) => (
+            <Card
+              key={entry.id}
+              padding="lg"
+              className={classNames(
+                'border',
+                entry.is_transfer
+                  ? 'bg-gradient-to-br from-amber-50 to-white border-amber-200'
+                  : 'bg-gradient-to-br from-teal-50 to-white border-teal-100',
+              )}
+            >
+              <div className="flex items-center gap-2 mb-4">
+                <div className={classNames(
+                  'flex items-center justify-center w-10 h-10 rounded-lg text-white',
+                  entry.is_transfer ? 'bg-amber-600' : 'bg-teal-600',
+                )}>
+                  {entry.is_transfer ? <AlertCircle className="w-5 h-5" /> : <Ticket className="w-5 h-5" />}
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    {entry.is_transfer ? 'Referred Queue' : 'Active Queue'}
+                  </h2>
+                  <p className="text-xs text-slate-500">{entry.department}</p>
+                </div>
               </div>
-            </div>
-          </div>
 
-          <div className="mt-5 pt-4 border-t border-teal-100">
-            <div className="flex items-center gap-2 text-sm text-slate-600">
-              <Users className="w-4 h-4 text-slate-400" />
-              <span>Doctor: <span className="font-medium text-slate-900">{activeQueue.doctor_name}</span></span>
-            </div>
-            <p className="text-xs text-slate-400 mt-1.5">
-              Checked in at {formatDate(activeQueue.checked_in_at)} • Auto-refreshes every 30 seconds
-            </p>
-          </div>
-        </Card>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div className="text-center">
+                  <p className="text-xs text-slate-500 mb-1">Token Number</p>
+                  <p className={classNames(
+                    'text-2xl font-bold font-mono',
+                    entry.is_transfer ? 'text-amber-700' : 'text-teal-700',
+                  )}>{entry.token_number}</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-xs text-slate-500 mb-1">Position</p>
+                  <p className="text-2xl font-bold text-slate-900">
+                    {entry.position === 0 ? 'Now' : `#${entry.position}`}
+                  </p>
+                </div>
+                <div className="text-center">
+                  <p className="text-xs text-slate-500 mb-1">Est. Wait</p>
+                  <p className="text-2xl font-bold text-slate-900">{entry.estimated_wait_minutes}</p>
+                  <p className="text-[10px] text-slate-400">minutes</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-xs text-slate-500 mb-1">Status</p>
+                  <div className="flex justify-center mt-1">
+                    <Badge variant={queueStatusStyles[entry.status]?.variant || 'neutral'}>
+                      {queueStatusStyles[entry.status]?.label || entry.status}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 pt-4 border-t border-slate-100">
+                <div className="flex items-center gap-2 text-sm text-slate-600">
+                  <Users className="w-4 h-4 text-slate-400" />
+                  <span>Doctor: <span className="font-medium text-slate-900">{entry.doctor_name}</span></span>
+                </div>
+                {entry.is_transfer && (
+                  <p className="text-xs text-amber-600 mt-1.5 font-medium">
+                    Priority referral - you have been placed ahead in the queue.
+                  </p>
+                )}
+                <p className="text-xs text-slate-400 mt-1.5">
+                  Checked in at {formatDate(entry.checked_in_at)} • Auto-refreshes every 30 seconds
+                </p>
+              </div>
+            </Card>
+          ))}
+        </div>
       ) : (
         <Card padding="lg" className="text-center py-12">
           <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -170,6 +196,9 @@ export function QueuePage() {
                       <div>
                         <p className="text-sm font-medium text-slate-900">{apt.doctor_name}</p>
                         <p className="text-xs text-slate-500">{apt.department} • {relativeDate(apt.appointment_date)} at {apt.appointment_time}</p>
+                        {apt.reason && apt.reason.startsWith('Referred by') && (
+                          <p className="text-xs text-amber-600 mt-0.5 font-medium">Referred appointment</p>
+                        )}
                       </div>
                       <CheckCircle2 className={classNames('w-5 h-5', checkInApt === apt.id ? 'text-teal-600' : 'text-slate-300')} />
                     </div>
@@ -202,12 +231,18 @@ export function QueuePage() {
               <Card key={entry.id} padding="sm">
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex-shrink-0">
-                      <Ticket className="w-4 h-4" />
+                    <div className={classNames(
+                      'flex items-center justify-center w-10 h-10 rounded-lg flex-shrink-0',
+                      entry.is_transfer ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-600',
+                    )}>
+                      {entry.is_transfer ? <AlertCircle className="w-4 h-4" /> : <Ticket className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-slate-900 truncate">{entry.doctor_name}</p>
-                      <p className="text-xs text-slate-500">{entry.department} • {relativeDate(entry.checked_in_at)}</p>
+                      <p className="text-xs text-slate-500">
+                        {entry.department} • {relativeDate(entry.checked_in_at)}
+                        {entry.is_transfer && ' • Referred'}
+                      </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">

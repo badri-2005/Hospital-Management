@@ -151,10 +151,11 @@ export function DoctorAppointmentsPage() {
     setReferForm({ target_doctor_id: '', appointment_date: today, appointment_time: '10:00', reason: '', notes: '' });
     setReferErrors({});
     try {
-      const docs = await doctorService.getAllDoctors();
-      // Exclude current doctor
-      const { data: { user } } = await supabase.auth.getUser();
-      const filtered = docs.filter((d) => d.id !== user?.id);
+      const [docs, myProfile] = await Promise.all([
+        doctorService.getAllDoctors(),
+        doctorService.getMyProfile(),
+      ]);
+      const filtered = docs.filter((d) => d.id !== myProfile.id);
       setAllDoctors(filtered);
     } catch {
       addToast('error', 'Unable to load doctor list.');

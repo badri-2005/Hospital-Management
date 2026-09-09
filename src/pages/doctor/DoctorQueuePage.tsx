@@ -8,15 +8,7 @@ import { doctorService, type ApiError } from '@/services/doctorApi';
 import { classNames } from '@/lib/utils';
 import type { QueueEntry } from '@/types';
 
-interface QueueEntryWithPatient extends QueueEntry {
-  patients?: {
-    id: string;
-    patient_code: string;
-    full_name: string;
-    gender: string;
-    blood_group: string;
-  };
-}
+type QueueEntryWithPatient = QueueEntry;
 
 export function DoctorQueuePage() {
   const { toasts, addToast, dismissToast } = useToasts();
