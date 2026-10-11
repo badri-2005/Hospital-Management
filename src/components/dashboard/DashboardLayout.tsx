@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, User, CalendarDays, Users, FileText,
   ClipboardList, Pill, Share2, Bell, LogOut, Menu,
-  HeartPulse, ChevronRight,
+  HeartPulse, ChevronRight, ScanLine,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { classNames } from '@/lib/utils';
@@ -24,6 +24,7 @@ const navItems: NavItem[] = [
   { label: 'Medical Reports', path: '/patient/reports', icon: FileText, enabled: true },
   { label: 'Medical History', path: '/patient/history', icon: ClipboardList, enabled: true },
   { label: 'Prescriptions', path: '/patient/prescriptions', icon: Pill, enabled: true },
+  { label: 'Scan Prescription', path: '/patient/prescription-scan', icon: ScanLine, enabled: true },
   { label: 'Referrals', path: '/patient/referrals', icon: Share2, enabled: true },
   { label: 'Notifications', path: '/patient/notifications', icon: Bell, enabled: true },
 ];

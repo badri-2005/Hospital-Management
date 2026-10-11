@@ -183,6 +183,25 @@ export interface ActivityLog {
   created_at: string;
 }
 
+export interface PrescriptionMedication {
+  name: string;
+  dosage: string;
+  timing: string;
+}
+
+export interface PrescriptionImage {
+  id: string;
+  patient_id: string;
+  image_url: string;
+  image_path: string;
+  doctor_name: string | null;
+  medications: PrescriptionMedication[];
+  raw_text: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface QueueSummary {
   doctor: string;
   token_number: string;

@@ -1,20 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   User, Mail, Phone, MapPin, Calendar, Droplet, AlertTriangle,
-  Heart, Save, X, Edit3, Shield, Clock,
+  Heart, Save, X, Edit3, Shield, Clock, Pill, Stethoscope,
 } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, TextArea } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { ToastContainer, useToasts } from '@/components/ui/Toast';
-import { patientService, type ApiError } from '@/services/api';
-import { calculateAge, formatDate, formatDateLong } from '@/lib/utils';
-import type { Patient, ProfileUpdateData, BloodGroup } from '@/types';
+import { patientService, prescriptionService, type ApiError } from '@/services/api';
+import { calculateAge, formatDate, formatDateLong, classNames } from '@/lib/utils';
+import type { Patient, ProfileUpdateData, BloodGroup, Prescription } from '@/types';
 
 export function ProfilePage() {
   const { toasts, addToast, dismissToast } = useToasts();
   const [patient, setPatient] = useState<Patient | null>(null);
+  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -22,10 +23,14 @@ export function ProfilePage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const fetchProfile = async () => {
+    const fetchAll = async () => {
       try {
-        const data = await patientService.getMyProfile();
-        setPatient(data);
+        const [profile, rx] = await Promise.all([
+          patientService.getMyProfile(),
+          prescriptionService.getAll(),
+        ]);
+        setPatient(profile);
+        setPrescriptions(rx);
       } catch (err) {
         const apiError = err as ApiError;
         addToast('error', apiError.error || 'Unable to load your profile.');
@@ -33,7 +38,7 @@ export function ProfilePage() {
         setLoading(false);
       }
     };
-    fetchProfile();
+    fetchAll();
   }, []);
 
   const startEditing = () => {
@@ -282,6 +287,64 @@ export function ProfilePage() {
               <InfoField icon={<AlertTriangle className="w-4 h-4" />} label="Allergies" value={patient.allergies || 'None'} fullWidth />
               <InfoField icon={<Heart className="w-4 h-4" />} label="Existing Medical Conditions" value={patient.medical_conditions || 'None'} fullWidth />
             </div>
+          </Card>
+
+          {/* Prescriptions */}
+          <Card padding="lg">
+            <CardHeader title="Prescriptions" icon={<Pill className="w-5 h-5" />} />
+            {prescriptions.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">No prescriptions on record.</p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                {prescriptions.map((rx) => {
+                  const isActive = rx.status === 'active' && (!rx.valid_until || rx.valid_until >= new Date().toISOString().split('T')[0]);
+                  return (
+                    <div key={rx.id} className="flex items-start gap-3 p-3 rounded-lg border border-slate-100 hover:border-slate-200 transition-colors">
+                      <div className={classNames(
+                        'flex items-center justify-center w-9 h-9 rounded-lg flex-shrink-0',
+                        isActive ? 'bg-teal-50 text-teal-600' : 'bg-slate-100 text-slate-400',
+                      )}>
+                        <Pill className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-sm font-semibold text-slate-900">{rx.medications}</h4>
+                          <span className={classNames(
+                            'inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full',
+                            isActive ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-500',
+                          )}>
+                            {rx.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-0.5">{rx.dosage}</p>
+                        <div className="mt-1 flex items-center gap-3 text-xs text-slate-500 flex-wrap">
+                          <span className="flex items-center gap-1">
+                            <Stethoscope className="w-3 h-3" />
+                            {rx.doctor_name}
+                          </span>
+                          <span>{rx.department}</span>
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            {formatDate(rx.prescribed_date)}
+                          </span>
+                          {rx.valid_until && (
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              Until {formatDate(rx.valid_until)}
+                            </span>
+                          )}
+                        </div>
+                        {rx.instructions && (
+                          <p className="mt-1 text-xs text-slate-600">
+                            <span className="font-medium text-slate-700">Instructions:</span> {rx.instructions}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </Card>
 
           {/* Account Info */}

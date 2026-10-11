@@ -15,6 +15,7 @@ import { QueuePage } from '@/pages/dashboard/QueuePage';
 import { ReportsPage } from '@/pages/dashboard/ReportsPage';
 import { HistoryPage } from '@/pages/dashboard/HistoryPage';
 import { PrescriptionsPage } from '@/pages/dashboard/PrescriptionsPage';
+import { PrescriptionScanPage } from '@/pages/dashboard/PrescriptionScanPage';
 import { ReferralsPage } from '@/pages/dashboard/ReferralsPage';
 import { NotificationsPage } from '@/pages/dashboard/NotificationsPage';
 import { DoctorDashboardPage } from '@/pages/doctor/DoctorDashboardPage';
@@ -52,6 +53,7 @@ function App() {
             <Route path="reports" element={<ReportsPage />} />
             <Route path="history" element={<HistoryPage />} />
             <Route path="prescriptions" element={<PrescriptionsPage />} />
+            <Route path="prescription-scan" element={<PrescriptionScanPage />} />
             <Route path="referrals" element={<ReferralsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>

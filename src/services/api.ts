@@ -15,6 +15,7 @@ import type {
   ReferralFormData,
   QueueEntry,
   Notification,
+  PrescriptionImage,
 } from '@/types';
 
 const FUNCTION_BASE = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1`;
@@ -538,5 +539,78 @@ export const notificationService = {
       .delete()
       .eq('id', id);
     if (error) throw { error: 'Unable to delete notification.' } as ApiError;
+  },
+};
+
+// ============================================================
+// Prescription Image APIs
+// ============================================================
+
+export const prescriptionImageService = {
+  async getAll(): Promise<PrescriptionImage[]> {
+    const patientId = await getPatientId();
+    const { data, error } = await supabase
+      .from('prescription_images')
+      .select('*')
+      .eq('patient_id', patientId)
+      .order('created_at', { ascending: false });
+    if (error) throw { error: 'Unable to load prescription images.' } as ApiError;
+    return (data || []) as PrescriptionImage[];
+  },
+
+  async upload(file: File, doctorName: string, medications: { name: string; dosage: string; timing: string }[], rawText: string): Promise<PrescriptionImage> {
+    const patientId = await getPatientId();
+    const fileExt = file.name.split('.').pop() || 'jpg';
+    const fileName = `${patientId}/${Date.now()}.${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('prescription-images')
+      .upload(fileName, file, { cacheControl: '3600', upsert: false });
+    if (uploadError) throw { error: 'Unable to upload image. Please try again.' } as ApiError;
+
+    const { data: urlData } = supabase.storage
+      .from('prescription-images')
+      .getPublicUrl(fileName);
+
+    const { data, error } = await supabase
+      .from('prescription_images')
+      .insert({
+        patient_id: patientId,
+        image_url: urlData.publicUrl,
+        image_path: fileName,
+        doctor_name: doctorName || null,
+        medications: medications,
+        raw_text: rawText || null,
+        status: 'active',
+      })
+      .select('*')
+      .single();
+    if (error) {
+      await supabase.storage.from('prescription-images').remove([fileName]);
+      throw { error: 'Unable to save prescription record.' } as ApiError;
+    }
+
+    await createNotification(patientId, 'Prescription Uploaded', 'Your prescription image has been uploaded and saved to your records.', 'info');
+    return data as PrescriptionImage;
+  },
+
+  async update(id: string, updates: { doctor_name?: string; medications?: { name: string; dosage: string; timing: string }[]; raw_text?: string }): Promise<PrescriptionImage> {
+    const { data, error } = await supabase
+      .from('prescription_images')
+      .update(updates)
+      .eq('id', id)
+      .select('*')
+      .single();
+    if (error) throw { error: 'Unable to update prescription record.' } as ApiError;
+    return data as PrescriptionImage;
+  },
+
+  async delete(id: string, imagePath: string): Promise<void> {
+    await supabase.storage.from('prescription-images').remove([imagePath]);
+    const { error } = await supabase
+      .from('prescription_images')
+      .delete()
+      .eq('id', id);
+    if (error) throw { error: 'Unable to delete prescription record.' } as ApiError;
   },
 };
