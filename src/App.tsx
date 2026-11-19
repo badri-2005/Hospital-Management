@@ -18,6 +18,7 @@ import { PrescriptionsPage } from '@/pages/dashboard/PrescriptionsPage';
 import { PrescriptionScanPage } from '@/pages/dashboard/PrescriptionScanPage';
 import { ReferralsPage } from '@/pages/dashboard/ReferralsPage';
 import { NotificationsPage } from '@/pages/dashboard/NotificationsPage';
+import { ModuleTestReportPage } from '@/pages/dashboard/ModuleTestReportPage';
 import { DoctorDashboardPage } from '@/pages/doctor/DoctorDashboardPage';
 import { DoctorAppointmentsPage } from '@/pages/doctor/DoctorAppointmentsPage';
 import { DoctorQueuePage } from '@/pages/doctor/DoctorQueuePage';
@@ -56,6 +57,7 @@ function App() {
             <Route path="prescription-scan" element={<PrescriptionScanPage />} />
             <Route path="referrals" element={<ReferralsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="module-test-report" element={<ModuleTestReportPage />} />
           </Route>
 
           {/* Doctor routes */}

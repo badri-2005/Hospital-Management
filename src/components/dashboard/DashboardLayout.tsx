@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, User, CalendarDays, Users, FileText,
   ClipboardList, Pill, Share2, Bell, LogOut, Menu,
-  HeartPulse, ChevronRight, ScanLine,
+  HeartPulse, ChevronRight, ScanLine, ClipboardCheck,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { classNames } from '@/lib/utils';
@@ -27,6 +27,7 @@ const navItems: NavItem[] = [
   { label: 'Scan Prescription', path: '/patient/prescription-scan', icon: ScanLine, enabled: true },
   { label: 'Referrals', path: '/patient/referrals', icon: Share2, enabled: true },
   { label: 'Notifications', path: '/patient/notifications', icon: Bell, enabled: true },
+  { label: 'Module Test Report', path: '/patient/module-test-report', icon: ClipboardCheck, enabled: true },
 ];
 
 export function DashboardLayout() {

@@ -546,6 +546,116 @@ export const notificationService = {
 // Prescription Image APIs
 // ============================================================
 
+export const demoDataService = {
+  async generate(): Promise<void> {
+    const patientId = await getPatientId();
+    const { data: doctor, error: doctorError } = await supabase
+      .from('doctors')
+      .select('id, full_name, department')
+      .eq('is_available', true)
+      .order('full_name', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (doctorError || !doctor) throw { error: 'No available doctor is configured for the sample data.' } as ApiError;
+
+    const now = new Date();
+    const dateFromNow = (days: number) => {
+      const date = new Date(now);
+      date.setDate(date.getDate() + days);
+      return date.toISOString().split('T')[0];
+    };
+
+    const { data: appointment, error: appointmentError } = await supabase
+      .from('appointments')
+      .insert({
+        patient_id: patientId,
+        doctor_id: doctor.id,
+        doctor_name: doctor.full_name,
+        department: doctor.department,
+        appointment_date: dateFromNow(3),
+        appointment_time: '10:30 AM',
+        status: 'confirmed',
+        reason: 'Routine health review',
+        notes: 'Sample appointment created for module testing.',
+      })
+      .select('id')
+      .single();
+    if (appointmentError || !appointment) throw { error: 'Unable to create the sample appointment.' } as ApiError;
+
+    const inserts = [
+      supabase.from('queue_entries').insert({
+        patient_id: patientId,
+        appointment_id: appointment.id,
+        doctor_name: doctor.full_name,
+        department: doctor.department,
+        token_number: 'DEMO-014',
+        position: 2,
+        estimated_wait_minutes: 30,
+        status: 'waiting',
+        is_transfer: false,
+      }),
+      supabase.from('medical_reports').insert({
+        patient_id: patientId,
+        report_name: 'Demo Complete Blood Count',
+        report_type: 'Blood Test',
+        description: 'Sample lab report for testing the reports module.',
+        uploaded_by: 'patient',
+      }),
+      supabase.from('medical_history').insert({
+        patient_id: patientId,
+        visit_date: dateFromNow(-14),
+        diagnosis: 'Seasonal allergy review',
+        treatment: 'Continue hydration and avoid known triggers.',
+        prescription: 'Cetirizine 10mg',
+        notes: 'Sample consultation record.',
+        doctor_name: doctor.full_name,
+        department: doctor.department,
+      }),
+      supabase.from('prescriptions').insert({
+        patient_id: patientId,
+        doctor_name: doctor.full_name,
+        department: doctor.department,
+        medications: 'Amoxicillin 500mg',
+        dosage: '1 tablet three times daily',
+        instructions: 'Take after meals with water.',
+        valid_until: dateFromNow(10),
+        status: 'active',
+      }),
+      supabase.from('referrals').insert({
+        patient_id: patientId,
+        referring_doctor: doctor.full_name,
+        referring_department: doctor.department,
+        specialist_name: 'Dr. Maya Patel',
+        specialist_department: 'Cardiology',
+        reason: 'Sample specialist review',
+        notes: 'Generated for testing the referral workflow.',
+        priority: 'routine',
+        status: 'scheduled',
+        scheduled_date: dateFromNow(7),
+      }),
+      supabase.from('notifications').insert({
+        patient_id: patientId,
+        title: 'Demo data generated',
+        message: 'Sample records are ready across your patient portal modules.',
+        type: 'info',
+        is_read: false,
+      }),
+      supabase.from('activity_logs').insert({
+        patient_id: patientId,
+        activity_type: 'consultation',
+        description: 'Demo consultation added for module testing',
+        status: 'completed',
+      }),
+    ];
+
+    const results = await Promise.all(inserts);
+    if (results.some(({ error }) => error)) {
+      throw { error: 'Some sample records could not be created. Please try again.' } as ApiError;
+    }
+  },
+};
+
 export const prescriptionImageService = {
   async getAll(): Promise<PrescriptionImage[]> {
     const patientId = await getPatientId();
