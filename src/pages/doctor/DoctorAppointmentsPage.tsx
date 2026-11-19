@@ -178,11 +178,8 @@ export function DoctorAppointmentsPage() {
     setReferSubmitting(true);
     try {
       await doctorService.referToDoctor({
-        patient_id: referApt.patient_id,
         from_appointment_id: referApt.id,
         target_doctor_id: targetDoc.id,
-        target_doctor_name: targetDoc.full_name,
-        target_department: targetDoc.department,
         appointment_date: referForm.appointment_date,
         appointment_time: referForm.appointment_time,
         reason: referForm.reason,
@@ -191,6 +188,7 @@ export function DoctorAppointmentsPage() {
       addToast('success', `Patient referred to ${targetDoc.full_name}. Priority queue position assigned. Patient notified.`);
       setReferApt(null);
       setViewPatient(null);
+      fetchAppointments();
     } catch (err) {
       addToast('error', (err as ApiError).error || 'Unable to refer patient.');
     } finally {
