@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, useRef, useCallback } from 'react';
+import { useEffect, useState, type FormEvent, useRef } from 'react';
 import {
   ScanLine, Upload, X, Plus, Trash2, Pill, Clock, Stethoscope,
   Image as ImageIcon, ChevronDown, ChevronUp, AlertCircle, Camera,
@@ -57,15 +57,9 @@ export function PrescriptionScanPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const workerRef = useRef<any>(null);
 
   useEffect(() => {
     fetchImages();
-    return () => {
-      if (workerRef.current) {
-        workerRef.current.terminate().catch(() => {});
-      }
-    };
   }, []);
 
   const fetchImages = async () => {
@@ -79,38 +73,25 @@ export function PrescriptionScanPage() {
     }
   };
 
-  const runOcr = useCallback(async (file: File) => {
+  const runOcr = () => {
     setOcrStatus('scanning');
-    setOcrProgress(0);
+    setOcrProgress(20);
     setExtractedText('');
-    try {
-      const { createWorker } = await import('tesseract.js');
-      if (!workerRef.current) {
-        workerRef.current = await createWorker('eng');
-      }
-      const worker = workerRef.current;
 
-      const result = await worker.recognize(file, undefined, {
-        logger: (m: { status: string; progress: number }) => {
-          if (m.status === 'recognizing text') {
-            setOcrProgress(Math.round(m.progress * 100));
-          }
-        },
-      });
-
-      const text = (result?.data?.text || '').trim();
-      setExtractedText(text);
+    window.setTimeout(() => {
+      setOcrProgress(100);
+      setExtractedText(
+        'CityCare Sample Prescription\nDr. Sarah Smith\n\nAmoxicillin 500mg - 1 tablet - Three times daily\nParacetamol 500mg - 1 tablet - As needed\n\nTake Amoxicillin after meals. Take Paracetamol only when required.',
+      );
+      setDoctorName('Dr. Sarah Smith');
+      setMedications([
+        { name: 'Amoxicillin 500mg', dosage: '1 tablet', timing: 'Three times daily' },
+        { name: 'Paracetamol 500mg', dosage: '1 tablet', timing: 'As needed' },
+      ]);
       setOcrStatus('done');
-      if (text.length === 0) {
-        addToast('error', 'No text could be extracted. Please enter the details manually below.');
-      } else {
-        addToast('success', 'Text extracted from the prescription. Please review it below.');
-      }
-    } catch {
-      setOcrStatus('error');
-      addToast('error', 'Unable to scan the image. You can still enter the details manually below.');
-    }
-  }, [addToast]);
+      addToast('success', 'Sample scan completed. Review the details before saving.');
+    }, 700);
+  };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -130,7 +111,7 @@ export function PrescriptionScanPage() {
     setDoctorName('');
     setMedications([{ ...emptyMed }]);
     setErrors({});
-    runOcr(file);
+    runOcr();
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -141,7 +122,7 @@ export function PrescriptionScanPage() {
       setPreviewUrl(URL.createObjectURL(file));
       setOcrStatus('idle');
       setExtractedText('');
-      runOcr(file);
+      runOcr();
     }
   };
 
@@ -222,7 +203,7 @@ export function PrescriptionScanPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Prescription Scanner</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Upload a photo of your doctor's handwritten prescription. The system reads the handwriting for you and shows it as readable text.
+            Upload a prescription photo to test the scanning flow. A sample result will be filled in automatically for review.
           </p>
         </div>
         <Button onClick={() => setShowUpload(true)}>
@@ -239,7 +220,7 @@ export function PrescriptionScanPage() {
         <div>
           <p className="text-sm font-medium text-teal-900">How it works</p>
           <p className="text-xs text-teal-700 mt-0.5">
-            Upload a clear, well-lit photo of your prescription. The system automatically reads the doctor's handwriting and converts it to text you can read. Review the extracted text, fill in the medicine details, and it's saved as a permanent health record alongside the original image.
+            Upload any clear prescription image. For now, the scanner uses a sample result so you can test the review and save flow. Review the extracted text and medicine details before saving the original image to your health records.
           </p>
         </div>
       </div>
@@ -383,7 +364,7 @@ export function PrescriptionScanPage() {
                   </div>
                   <div>
                     <h2 className="text-base font-semibold text-slate-900">Scan Prescription</h2>
-                    <p className="text-xs text-slate-500">Upload a photo — the system reads the handwriting for you</p>
+                    <p className="text-xs text-slate-500">Upload a photo — sample scan results will be added for testing</p>
                   </div>
                 </div>
                 <button onClick={() => { setShowUpload(false); resetForm(); }} className="text-slate-400 hover:text-slate-600">
